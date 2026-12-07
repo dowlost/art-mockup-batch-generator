@@ -185,10 +185,10 @@ public class TwoFrameTests
 
             Assert.Equal("completed", job.Status);
             Assert.Empty(job.Errors);
-            using var pair = ImageIO.Load(Path.Combine(paths.OutputDir, "0001+0002__duo.png"));
+            using var pair = ImageIO.Load(Path.Combine(paths.OutputDir, "0001+0002", "duo.png"));
             AssertColour(Red, pair, 225, 290);
             AssertColour(Green, pair, 725, 290);
-            using var split = ImageIO.Load(Path.Combine(paths.OutputDir, "0003-split__duo.png"));
+            using var split = ImageIO.Load(Path.Combine(paths.OutputDir, "0003-split", "duo.png"));
             AssertColour(Blue, split, 225, 290);
             AssertColour(Yellow, split, 725, 290);
 

@@ -285,7 +285,8 @@ api.MapGet("/output/zip", (AppPaths paths) =>
     using (var zip = new ZipArchive(tmp, ZipArchiveMode.Create, leaveOpen: true))
     {
         foreach (var f in Directory.EnumerateFiles(paths.OutputDir, "*", SearchOption.AllDirectories)
-                     .Where(f => !f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)))
+                     .Where(f => !f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) &&
+                                 !f.EndsWith(".tmp.mp4", StringComparison.OrdinalIgnoreCase)))
             zip.CreateEntryFromFile(f, Path.GetRelativePath(paths.OutputDir, f).Replace('\\', '/'), CompressionLevel.NoCompression);
     }
     tmp.Position = 0;
@@ -293,6 +294,7 @@ api.MapGet("/output/zip", (AppPaths paths) =>
 });
 
 app.Lifetime.ApplicationStarted.Register(() => Console.WriteLine("Art Mockup Batch Generator running at " + string.Join(", ", app.Urls)));
+OutputFiles.OrganizeExisting(app.Services.GetRequiredService<AppPaths>(), app.Services.GetRequiredService<SceneStore>().List());
 app.Run();
 
 record ConfigPatch(string? ArtworkFolder);

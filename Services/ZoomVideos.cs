@@ -193,7 +193,7 @@ public sealed class ZoomVideoService(AppPaths paths, ArtworkLibrary library, Sce
                     {
                         job.Cts.Token.ThrowIfCancellationRequested();
                         job.Current = $"{art.Label} -> {scene.Name}";
-                        var output = Path.Combine(paths.OutputDir, SyntheticName(scene, art, req.Loop));
+                        var output = OutputFiles.MockupPath(paths, scene, art, ".mp4", req.Loop);
                         if (!req.Overwrite && File.Exists(output))
                         {
                             Interlocked.Increment(ref job.Skipped);
@@ -221,7 +221,7 @@ public sealed class ZoomVideoService(AppPaths paths, ArtworkLibrary library, Sce
                                 return ValueTask.CompletedTask;
                             });
 
-                            Directory.CreateDirectory(paths.OutputDir);
+                            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                             var tmpOut = output + ".tmp.mp4";
                             int outFrames = req.Loop ? frameCount * 2 : frameCount;
                             var (exit, err) = await FfmpegRunner.RunAsync(ffmpeg, BuildEncodeArgs(Path.Combine(tmpDir, "%05d.png"), fps, tmpOut, req.Loop), job.Cts.Token,

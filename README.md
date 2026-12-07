@@ -14,9 +14,9 @@ Para gerar vídeos, coloque `ffmpeg.exe` na pasta do projeto, instale o FFmpeg n
 2. O modal identifica a orientação de cada arte pelas dimensões e mostra quantas artes, imagens e vídeos ficam em cada categoria. Selecione os arquivos para quadros duplos na seção separada **Artes para quadros duplos**. O vídeo usa o Cenário 3 de cada categoria quando disponível.
 3. Configure as imagens e o vídeo e clique em **Gerar**. O modal oferece JPEG ou PNG, qualidade máxima, substituição, resolução do vídeo, duração, FPS, zoom, retorno à cena inteira e prévia dos três momentos. Você pode acompanhar, cancelar, abrir a pasta de saída ou baixar tudo em ZIP.
 
-A opção **Incluir artes originais sem cenário** vem marcada. O lote inclui uma cópia intacta de cada arte usada com o sufixo `_original` e a extensão de origem. Essas cópias entram no ZIP.
+A opção **Incluir artes originais sem cenário** adiciona cópias intactas das artes em `_originais/`, com o sufixo `_original` e a extensão de origem.
 
-Os arquivos são salvos em `data/output/` como `0001__<cenario>.jpg` e `0001__<cenario>.mp4`. O vídeo que retorna à cena inteira recebe o sufixo `_loop`. Por padrão, arquivos existentes são pulados e falhas aparecem no resumo do lote.
+Cada arte ou par tem uma pasta em `data/output/`, com os mockups e o vídeo juntos. Por exemplo, a pasta `0001/` pode conter `cenario1.jpg` e `cenario3_loop.mp4`. **Abrir pasta de saída** e **Baixar tudo em ZIP** mostram a mesma estrutura. Por padrão, arquivos existentes são pulados e falhas aparecem no resumo do lote.
 
 ### Cenários duplos
 

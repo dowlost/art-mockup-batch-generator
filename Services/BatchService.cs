@@ -77,10 +77,9 @@ public sealed class BatchService(AppPaths paths, SceneStore scenes, SceneImageCa
                     job.Current = scene == null ? $"{art.First} · original" : $"{art.Label} → {scene.Name}";
                     try
                     {
-                        var name = scene == null
-                            ? Path.GetFileNameWithoutExtension(art.First) + "_original" + Path.GetExtension(art.First)
-                            : $"{MockupPlan.OutputStem(scene, art)}.{ext}";
-                        var outPath = Path.Combine(paths.OutputDir, name);
+                        var outPath = scene == null
+                            ? OutputFiles.OriginalPath(paths, Path.GetFileNameWithoutExtension(art.First) + "_original" + Path.GetExtension(art.First))
+                            : OutputFiles.MockupPath(paths, scene, art, "." + ext);
                         if (!req.Overwrite && File.Exists(outPath))
                         {
                             Interlocked.Increment(ref job.Skipped);
@@ -91,6 +90,7 @@ public sealed class BatchService(AppPaths paths, SceneStore scenes, SceneImageCa
                         {
                             if (!ArtworkLibrary.IsImage(art.First))
                                 throw new ArgumentException("O arquivo original precisa ser uma imagem.");
+                            Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
                             await CopyOriginalAsync(library.Resolve(art.First), outPath, req.Overwrite, ct);
                             Interlocked.Increment(ref job.Rendered);
                             return;

@@ -54,13 +54,15 @@ public static class MockupPlan
         if (problems.Count > 0) throw new ArgumentException($"Divida estas artes primeiro — {string.Join(", ", problems)}.");
     }
 
-    /// <summary>Output file name without extension: 0001__scene, 0001+0002__scene or 0001-split__scene.</summary>
-    public static string OutputStem(Scene scene, ArtPair art)
+    public static string OutputStem(Scene scene, ArtPair art) =>
+        ArtworkStem(scene, art) + "__" + Names.SafeFileStem(scene.Name);
+
+    public static string ArtworkStem(Scene scene, ArtPair art)
     {
         static string Stem(string file) => Names.SafeFileStem(Path.GetFileNameWithoutExtension(file));
         var stem = Stem(art.First);
         if (scene.FrameCount == 2) stem += art.Second == null ? "-split" : "+" + Stem(art.Second);
-        return stem + "__" + Names.SafeFileStem(scene.Name);
+        return stem;
     }
 }
 
