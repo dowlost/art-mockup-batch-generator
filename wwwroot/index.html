@@ -98,7 +98,10 @@
         <h2>Generate</h2>
         <p class="muted small">Tick the scenes for the still images and, separately, the scenes for the zoom videos. One-frame scenes, side-by-side scenes and top-and-bottom scenes cannot be mixed in one run. Everything uses the artworks selected in the Artworks tab and is saved in one folder as <code>0001__scene.jpg</code> / <code>0001__scene.mp4</code>.</p>
 
-        <div class="genGrid genHead">
+        <label class="inline" title="Landscape artworks go to every horizontal one-frame scene, portrait artworks to every vertical one. Untick to choose scenes by hand (needed for two-frame scenes)."><input type="checkbox" id="chkAuto" checked> Choose scenes automatically from each artwork's orientation</label>
+        <label class="inline" id="autoVidRow"><input type="checkbox" id="chkAutoVideo"> Also make zoom videos for the same scenes</label>
+        <p id="autoInfo" class="muted small"></p>
+        <div class="genGrid genHead" id="genHead">
           <span>Images<br><button id="btnScAll" type="button" class="mini" title="All scenes of the ticked type (one-frame scenes if nothing is ticked)">All</button><button id="btnScNone" type="button" class="mini">None</button></span>
           <span>Videos<br><button id="btnVidScAll" type="button" class="mini" title="All scenes of the ticked type (one-frame scenes if nothing is ticked)">All</button><button id="btnVidScNone" type="button" class="mini">None</button></span>
           <strong>Scenes</strong>

@@ -78,6 +78,14 @@ public sealed class BatchService(AppPaths paths, SceneStore scenes, SceneImageCa
                         }
                         using var result = prepared[scene.Name].Value.Render(library, art, requireSplit: true);
                         ImageIO.Save(outPath, result, quality, maxBytes);
+                        // overwriting means replacing the picture, not leaving a .jpg next to an older .png of the same name
+                        if (req.Overwrite)
+                            foreach (var other in new[] { "jpg", "jpeg", "png" })
+                                if (!other.Equals(ext, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    var stale = Path.ChangeExtension(outPath, other);
+                                    try { File.Delete(stale); } catch (IOException) { /* in use: leave it */ }
+                                }
                         Interlocked.Increment(ref job.Rendered);
                     }
                     catch (Exception ex)
