@@ -14,3 +14,11 @@ data/artworks/
 ffmpeg.exe
 data/videos-in/
 data/videos-out/
+
+# Google Drive OAuth: client secret and stored tokens, never commit
+data/google-client.json
+data/google-token/
+data/drive-inventory.json
+data/drive-match.json
+data/drive-report.md
+data/drive-sync-log.txt

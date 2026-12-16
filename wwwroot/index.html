@@ -15,6 +15,7 @@
       <button class="tab" data-tab="generate">3. Generate</button>
       <button class="tab" data-tab="split">Print files</button>
     </nav>
+    <button id="driveBtn" type="button" class="drive" title="Google Drive">Drive: checking…</button>
     <div id="toast" hidden></div>
   </header>
 
@@ -98,15 +99,17 @@
         <h2>Generate</h2>
         <p class="muted small">Tick the scenes for the still images and, separately, the scenes for the zoom videos. One-frame scenes, side-by-side scenes and top-and-bottom scenes cannot be mixed in one run. Everything uses the artworks selected in the Artworks tab and is saved in one folder as <code>0001__scene.jpg</code> / <code>0001__scene.mp4</code>.</p>
 
-        <label class="inline" title="Landscape artworks go to every horizontal one-frame scene, portrait artworks to every vertical one. Untick to choose scenes by hand (needed for two-frame scenes)."><input type="checkbox" id="chkAuto" checked> Choose scenes automatically from each artwork's orientation</label>
-        <label class="inline" id="autoVidRow"><input type="checkbox" id="chkAutoVideo"> Also make zoom videos for the same scenes</label>
+        <label class="inline" title="Landscape artworks go to every horizontal one-frame scene, portrait artworks to every vertical one, 4:3 artworks to the side-by-side two-frame scenes and 3:4 artworks to the top-and-bottom ones. Applies to images only: videos are ticked by hand. Untick to choose image scenes by hand too."><input type="checkbox" id="chkAuto" checked> Choose scenes automatically from each artwork's orientation</label>
         <p id="autoInfo" class="muted small"></p>
+        <details id="sceneAcc" class="acc">
+        <summary id="sceneAccTitle">Scenes</summary>
         <div class="genGrid genHead" id="genHead">
-          <span>Images<br><button id="btnScAll" type="button" class="mini" title="All scenes of the ticked type (one-frame scenes if nothing is ticked)">All</button><button id="btnScNone" type="button" class="mini">None</button></span>
+          <span>Images<span id="imgHeadBtns"><br><button id="btnScAll" type="button" class="mini" title="All scenes of the ticked type (one-frame scenes if nothing is ticked)">All</button><button id="btnScNone" type="button" class="mini">None</button></span></span>
           <span>Videos<br><button id="btnVidScAll" type="button" class="mini" title="All scenes of the ticked type (one-frame scenes if nothing is ticked)">All</button><button id="btnVidScNone" type="button" class="mini">None</button></span>
           <strong>Scenes</strong>
         </div>
         <div id="genScenes"></div>
+        </details>
         <div id="splitBox" class="stack" hidden>
           <h3>Split artworks for the two-frame scenes</h3>
           <p id="splitHelp" class="muted small"></p>
@@ -126,7 +129,7 @@
         <label class="inline"><input type="checkbox" id="chkOverwrite"> Overwrite existing outputs (images and videos)</label>
         <label class="inline" title="No 2 MB cap and no downscaling: JPEG at quality 100 with full colour detail (PNG is lossless). Best for feeding images into video generation. Files will be much larger."><input type="checkbox" id="chkFull"> Full quality (no size limit, max detail)</label>
         <label class="inline">Format
-          <select id="selFormat"><option value="jpg">JPEG (≤ 2 MB each)</option><option value="png">PNG (≤ 2 MB, resized if needed)</option></select>
+          <select id="selFormat"><option value="png">PNG (≤ 2 MB, resized if needed)</option><option value="jpg">JPEG (≤ 2 MB each)</option></select>
         </label>
 
         <h3>Videos (zoom into the artwork)</h3>
@@ -155,7 +158,8 @@
         </div>
 
         <div class="row">
-          <button id="btnGenerate" class="primary" type="button">Generate</button>
+          <button id="btnGenImages" class="primary" type="button">Generate images</button>
+          <button id="btnGenVideos" class="primary" type="button">Generate videos</button>
           <button id="btnCancel" type="button" disabled>Cancel</button>
           <button id="btnOpenOut" type="button">Open output folder</button>
           <a id="lnkZip" href="/api/output/zip" class="btn">Download all as ZIP</a>

@@ -18,6 +18,10 @@ builder.Services.AddSingleton<BatchService>();
 builder.Services.AddSingleton<ZoomVideoService>();
 builder.Services.AddSingleton<Upscayl>();
 builder.Services.AddSingleton<SplitService>();
+builder.Services.AddSingleton<GoogleDriveAuth>();
+builder.Services.AddSingleton<DriveInventory>();
+builder.Services.AddSingleton<DriveMatcher>();
+builder.Services.AddSingleton<DriveSync>();
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = 200_000_000);
 
 var app = builder.Build();
@@ -60,6 +64,25 @@ api.MapPut("/config", (ConfigPatch p, ConfigStore cfg, ArtworkLibrary lib, AppPa
     cfg.Save(c);
     return Results.Ok(new { artworkFolder = lib.Folder });
 });
+
+// ---------- google drive ----------
+api.MapGet("/drive/status", (GoogleDriveAuth g, CancellationToken ct) => g.StatusAsync(ct));
+api.MapPost("/drive/signin", (GoogleDriveAuth g, CancellationToken ct) => g.SignInAsync(ct));
+api.MapPost("/drive/signout", async (GoogleDriveAuth g, CancellationToken ct) => { await g.SignOutAsync(ct); return Results.NoContent(); });
+
+// Read-only: lists a Drive folder tree into data/drive-inventory.json.
+api.MapPost("/drive/inventory", async (string root, DriveInventory inv, CancellationToken ct) =>
+{
+    var items = await inv.CrawlAsync(root, ct);
+    return Results.Ok(new { folders = items.Count(i => i.Mime == "application/vnd.google-apps.folder"), files = items.Count(i => i.Mime != "application/vnd.google-apps.folder"), file = inv.FilePath });
+});
+
+// Read-only: fingerprints Drive artwork thumbnails against the local artworks into data/drive-match.json.
+api.MapPost("/drive/match", (DriveMatcher m, CancellationToken ct) => m.RunAsync(ct));
+
+// Uploads artworks + scenes into one Drive folder (overwrite same names, add new, trash superseded scene files).
+api.MapPost("/drive/sync", (SyncRequest r, DriveSync s) => Results.Ok(s.Start(r)));
+api.MapGet("/drive/sync", (DriveSync s) => s.Snapshot());
 
 // ---------- scenes ----------
 api.MapGet("/scenes", (SceneStore s) => s.List());

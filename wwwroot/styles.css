@@ -15,6 +15,10 @@ h3 { font-size: 13px; margin: 12px 0 4px; }
 nav { display: flex; gap: 4px; }
 .tab { border: 0; background: none; padding: 6px 14px; border-radius: 6px; cursor: pointer; color: var(--muted); font: inherit; }
 .tab.active { background: var(--accent); color: var(--accent-ink); }
+.drive { margin-left: auto; border: 1px solid var(--line); background: none; color: var(--muted); padding: 5px 12px; border-radius: 6px; cursor: pointer; font: inherit; }
+.drive.on { color: var(--ink); }
+.drive.warn { border-color: var(--danger); color: var(--danger); }
+.drive + #toast { margin-left: 0; }
 #toast { margin-left: auto; padding: 6px 12px; border-radius: 6px; background: var(--ink); color: var(--bg); max-width: 50vw; }
 #toast.err { background: var(--danger); color: #fff; }
 button, .btn { font: inherit; padding: 6px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; cursor: pointer; text-decoration: none; display: inline-block; }
@@ -86,3 +90,7 @@ label[hidden], #pairBox[hidden], #splitBox[hidden], .empty[hidden] { display: no
 
 /* split for print */
 .spPreview img { max-height: 65vh; }
+
+.acc { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 0 10px; }
+.acc > summary { cursor: pointer; padding: 9px 2px; font-weight: 600; }
+.acc[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 4px; }

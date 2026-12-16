@@ -402,7 +402,7 @@ function saveTicks() {
 const pickedScenes = () => state.scenes.filter(s => sceneReady(s) && imgOn.has(s.name)).map(s => s.name);
 const pickedVideoScenes = () => state.scenes.filter(s => sceneReady(s) && vidOn.has(s.name)).map(s => s.name);
 // ---- automatic scene choice: the artwork's orientation decides which one-frame scenes it is rendered in ----
-let autoScenes = localStorage.getItem('autoScenes') !== '0', autoVideo = localStorage.getItem('autoVideo') === '1';
+let autoScenes = localStorage.getItem('autoScenes') !== '0';
 /** 'horizontal', 'vertical' or 'square' (within 2%) from the pixel size. */
 function orientationOf(w, h) { const r = w / h; return r > 1.02 ? 'horizontal' : r < 0.98 ? 'vertical' : 'square'; }
 /** Orientation of a one-frame scene from the shape of its frame (corners TL, TR, BR, BL). */
@@ -410,17 +410,66 @@ function sceneOrientation(s) {
   const c = s.corners, d = (a, b) => Math.hypot(c[a].x - c[b].x, c[a].y - c[b].y);
   return (d(0, 1) + d(3, 2)) >= (d(0, 3) + d(1, 2)) ? 'horizontal' : 'vertical';
 }
-/** Groups of artworks and the scenes that suit them: [{ ori, arts, scenes }], plus the artworks that fit none. */
-function autoPlan() {
-  const singles = state.scenes.filter(s => sceneReady(s) && s.frameCount !== 2);
-  const groups = [], skipped = [];
-  for (const ori of ['horizontal', 'vertical']) {
-    const arts = tickedArts().filter(f => { const a = state.artworks.find(x => x.file === f); return orientationOf(a.width, a.height) === ori; });
-    const scenes = singles.filter(s => sceneOrientation(s) === ori).map(s => s.name);
-    if (arts.length && scenes.length) groups.push({ ori, arts, scenes }); else skipped.push(...arts);
+/** Category of an artwork: 4:3 is a double artwork for side-by-side scenes, 3:4 one for top-and-bottom scenes (5% tolerance);
+ *  anything else is a single artwork: 'horizontal', 'vertical' or 'square'. */
+function artCategory(a) {
+  const r = a.width / a.height;
+  if (Math.abs(r / (4 / 3) - 1) < 0.05) return 'side';
+  if (Math.abs(r / (3 / 4) - 1) < 0.05) return 'stacked';
+  return orientationOf(a.width, a.height);
+}
+/** The artwork category a scene is meant for. */
+const sceneCategory = s => s.frameCount === 2 ? sceneKind(s) : sceneOrientation(s);
+const CAT_LABEL = { horizontal: 'horizontal', vertical: 'vertical', side: 'double horizontal (4:3)', stacked: 'double vertical (3:4)' };
+const CATS = ['horizontal', 'vertical', 'side', 'stacked'];
+const isDuoCat = cat => cat === 'side' || cat === 'stacked';
+/** Groups of artworks and the scenes that suit them: [{ cat, arts, scenes }], plus the artworks that fit none.
+ *  `picked` (a Set of scene names) limits the scenes; null means every ready scene. */
+function autoPlan(picked = null) {
+  const ready = state.scenes.filter(s => sceneReady(s) && (!picked || picked.has(s.name)));
+  const all = tickedArts().map(f => ({ f, cat: artCategory(state.artworks.find(x => x.file === f)) }));
+  const groups = [], skipped = all.filter(x => x.cat === 'square').map(x => x.f);
+  for (const cat of CATS) {
+    const arts = all.filter(x => x.cat === cat).map(x => x.f);
+    const scenes = ready.filter(s => sceneCategory(s) === cat).map(s => s.name);
+    if (arts.length && scenes.length) groups.push({ cat, arts, scenes }); else skipped.push(...arts);
   }
-  for (const f of tickedArts()) { const a = state.artworks.find(x => x.file === f); if (orientationOf(a.width, a.height) === 'square') skipped.push(f); }
   return { groups, skipped };
+}
+/** The frame-colour versions of a scene are named <scene>-white and <scene>-wood. */
+const FRAME_SUFFIX = /-(white|wood)$/i;
+const frameBase = name => name.replace(FRAME_SUFFIX, '');
+/** Default video scenes: the first scene of each category in all its frame colours (plain, white, wood), one video each. */
+function defaultVideoScenes() {
+  const out = new Set();
+  for (const c of CATS) {
+    const inCat = state.scenes.filter(s => sceneReady(s) && sceneCategory(s) === c);
+    const first = inCat.find(s => !FRAME_SUFFIX.test(s.name)) ?? inCat[0];
+    if (!first) continue;
+    const base = frameBase(first.name);
+    inCat.filter(s => frameBase(s.name) === base).forEach(s => out.add(s.name));
+  }
+  return out;
+}
+/** Videos in automatic mode: the scenes ticked by hand, or with none ticked the first scene of each category in every frame colour. */
+function videoPlan() {
+  const ticked = pickedVideoScenes();
+  if (ticked.length) return { ...autoPlan(new Set(ticked)), isDefault: false };
+  return { ...autoPlan(defaultVideoScenes()), isDefault: true };
+}
+const planCount = groups => groups.reduce((t, g) => t + g.arts.length * g.scenes.length, 0);
+/** What a group sends to the server: single artworks as such, double artworks as pairs that use their split parts. */
+const groupPayload = g => isDuoCat(g.cat) ? { artworks: [], pairs: g.arts.map(first => ({ first, second: null })) } : { artworks: g.arts, pairs: [] };
+/** Double artworks need their two parts: cut the ones that have none for this layout (centred, nothing cut away at 4:3 / 3:4). */
+async function ensureSplits(groups) {
+  let cut = false;
+  for (const g of groups.filter(x => isDuoCat(x.cat))) {
+    for (const f of g.arts.filter(f => splitOf(f) !== g.cat)) {
+      await api('/split/cut', { json: { artwork: f, layout: g.cat, offset: 0.5, overwrite: true } });
+      cut = true;
+    }
+  }
+  if (cut) await loadArtworks();
 }
 /** The kind of the ticked scenes, or null when nothing is ticked. */
 function lockedKind() {
@@ -434,25 +483,31 @@ const tickedArts = () => rawArtworks().filter(a => state.selected.has(a.file)).m
 
 function renderGenerate() {
   // choices saved earlier may mix kinds (a scene can be changed afterwards): keep the first kind only
-  $('chkAuto').checked = autoScenes; $('chkAutoVideo').checked = autoVideo;
-  $('autoVidRow').hidden = !autoScenes; $('autoInfo').hidden = !autoScenes; $('genHead').hidden = autoScenes;
+  $('chkAuto').checked = autoScenes;
+  $('autoInfo').hidden = !autoScenes; $('imgHeadBtns').hidden = autoScenes;
   const kind = lockedKind();
   if (!autoScenes) { state.scenes.filter(s => sceneReady(s) && sceneKind(s) !== kind).forEach(s => { imgOn.delete(s.name); vidOn.delete(s.name); }); saveTicks(); }
+  $('sceneAccTitle').textContent = `Scenes (${state.scenes.length}) · click to ${$('sceneAcc').open ? 'hide' : 'show'} the list`;
   const box = $('genScenes');
   box.innerHTML = '';
   if (autoScenes) {
     const { groups, skipped } = autoPlan(), used = new Set(groups.flatMap(g => g.scenes));
-    $('autoInfo').textContent = 'Each selected artwork is rendered in every ready one-frame scene with the same orientation (' +
-      groups.map(g => `${g.arts.length} ${g.ori} artwork(s) → ${g.scenes.length} ${g.ori} scene(s)`).join(', ') + ').' +
+    const vp = videoPlan(), vidDefault = vp.isDefault ? new Set(vp.groups.flatMap(g => g.scenes)) : new Set();
+    $('autoInfo').textContent = 'Images: each selected artwork is rendered in every ready scene of its type (' +
+      groups.map(g => `${g.arts.length} ${CAT_LABEL[g.cat]} artwork(s) → ${g.scenes.length} scene(s)`).join(', ') + ').' +
       (skipped.length ? ` Not rendered (no matching scene, or square): ${skipped.join(', ')}.` : '') +
-      ' Two-frame scenes are only available with automatic choice switched off.';
+      ' Videos: tick the scenes by hand' + (vp.isDefault ? '; with none ticked, the first scene of each type that fits the selected artworks is used, one video per frame colour (plain, white and wood).' : '.');
     for (const s of state.scenes) {
-      const ready = sceneReady(s), single = s.frameCount !== 2;
-      const row = document.createElement('div'); row.className = 'genGrid' + (!ready || !single || !used.has(s.name) ? ' off' : '');
-      row.style.gridTemplateColumns = 'minmax(0, 1fr)';
+      const ready = sceneReady(s);
+      const row = document.createElement('div'); row.className = 'genGrid' + (!ready ? ' off' : '');
+      const img = document.createElement('input'); img.type = 'checkbox'; img.disabled = true; img.checked = ready && used.has(s.name);
+      img.setAttribute('aria-label', `Images (automatic): ${s.name}`);
+      const vid = document.createElement('input'); vid.type = 'checkbox'; vid.disabled = !ready; vid.checked = ready && vidOn.has(s.name);
+      vid.setAttribute('aria-label', `Videos: ${s.name}`);
+      vid.onchange = () => { vid.checked ? vidOn.add(s.name) : vidOn.delete(s.name); saveTicks(); renderGenerate(); };
       const t = document.createElement('span');
-      t.textContent = s.name + (!ready ? ' (set corners first)' : !single ? ' · two frames (manual only)' : ` · ${sceneOrientation(s)}${used.has(s.name) ? '' : ' · no matching artwork selected'}`);
-      row.appendChild(t); box.appendChild(row);
+      t.textContent = s.name + (!ready ? ' (set corners first)' : ` · ${CAT_LABEL[sceneCategory(s)]}${used.has(s.name) ? '' : ' · no matching artwork selected'}${vidDefault.has(s.name) ? ' · default video' : ''}`);
+      row.append(img, vid, t); box.appendChild(row);
     }
     renderSplits(); renderPairs(); synFillLists(); updateSummary();
     return;
@@ -609,10 +664,11 @@ $('btnAddPair').onclick = guard(() => {
 
 function updateSummary() {
   if (autoScenes) {
-    const { groups } = autoPlan(), n = groups.reduce((t, g) => t + g.arts.length * g.scenes.length, 0);
+    const { groups } = autoPlan(), vp = videoPlan();
+    const text = gs => `${gs.map(g => `${g.arts.length} ${CAT_LABEL[g.cat]} artwork(s) × ${g.scenes.length} scene(s)`).join(' + ')}`;
     $('genSummary').textContent = groups.length
-      ? `Will generate ${n} image(s)${autoVideo ? ` and ${n} video(s)` : ''} (${groups.map(g => `${g.arts.length} ${g.ori} artwork(s) × ${g.scenes.length} scene(s)`).join(' + ')}).`
-      : (tickedArts().length ? 'No ready one-frame scene matches the selected artworks.' : 'Select artworks in the Artworks tab.');
+      ? `Images: ${planCount(groups)} (${text(groups)}). Videos: ${planCount(vp.groups)}${vp.groups.length ? ` (${text(vp.groups)})` : ''}.`
+      : (tickedArts().length ? 'No ready scene matches the selected artworks.' : 'Select artworks in the Artworks tab.');
     return;
   }
   const imgs = pickedScenes(), vids = pickedVideoScenes(), kind = lockedKind(), a = tickedArts().length, p = pickedPairs().length;
@@ -633,9 +689,13 @@ function updateSummary() {
 
 $('chkFull').onchange = () => {
   const full = $('chkFull').checked, o = $('selFormat').options;
-  o[0].textContent = full ? 'JPEG (quality 100, full detail)' : 'JPEG (≤ 2 MB each)';
-  o[1].textContent = full ? 'PNG (lossless, largest files)' : 'PNG (≤ 2 MB, resized if needed)';
+  for (const opt of o) {
+    opt.textContent = opt.value === 'jpg'
+      ? (full ? 'JPEG (quality 100, full detail)' : 'JPEG (≤ 2 MB each)')
+      : (full ? 'PNG (lossless, largest files)' : 'PNG (≤ 2 MB, resized if needed)');
+  }
 };
+$('sceneAcc').addEventListener('toggle', () => { $('sceneAccTitle').textContent = `Scenes (${state.scenes.length}) · click to ${$('sceneAcc').open ? 'hide' : 'show'} the list`; });
 
 // --- video options + preview ---
 function synFillLists() {
@@ -696,33 +756,42 @@ async function watchJob(pollPath, cancelPath, ui, noun) {
     }
   } finally { activeCancel = null; }
 }
-const setBusy = busy => { $('btnGenerate').disabled = busy; $('btnCancel').disabled = !busy; };
-
-async function runAuto() {
-  const { groups } = autoPlan();
-  if (!groups.length) throw new Error(tickedArts().length ? 'No ready one-frame scene matches the selected artworks (square artworks need manual scene choice).' : 'No artwork selected. Tick artworks in the Artworks tab.');
+const setBusy = busy => { $('btnGenImages').disabled = busy; $('btnGenVideos').disabled = busy; $('btnCancel').disabled = !busy; };
+const imgBody = (scenes, artworks, pairs) => ({ scenes, artworks, pairs, overwrite: $('chkOverwrite').checked, format: $('selFormat').value, fullQuality: $('chkFull').checked });
+const resetProgress = () => {
   cancelRequested = false; setBusy(true);
   $('errBox').hidden = true; $('synErrBox').hidden = true;
   $('bar').style.width = '0%'; $('synBar').style.width = '0%'; $('progText').textContent = ''; $('synProg').textContent = '';
+};
+async function runImageJob(body) {
+  const job = await api('/batch', { json: body });
+  await watchJob('/batch/' + job.id, `/batch/${job.id}/cancel`, imgUi, 'image');
+}
+async function runVideoJob(body) {
+  const job = await api('/videos/synthetic', { json: { ...synOptions(), ...body } });
+  await watchJob('/videos/jobs/' + job.id, `/videos/jobs/${job.id}/cancel`, vidUi, 'video');
+}
+
+/** Automatic mode: `plan` is autoPlan() for images or videoPlan() for videos. */
+async function runAuto(videos) {
+  const { groups } = videos ? videoPlan() : autoPlan();
+  if (!groups.length) throw new Error(tickedArts().length ? 'No ready scene matches the selected artworks (square artworks need manual scene choice).' : 'No artwork selected. Tick artworks in the Artworks tab.');
+  resetProgress();
   try {
+    await ensureSplits(groups); // double artworks are cut into their two parts first
     for (const g of groups) {
       if (cancelRequested) break;
-      const job = await api('/batch', { json: { scenes: g.scenes, artworks: g.arts, pairs: [], overwrite: $('chkOverwrite').checked, format: $('selFormat').value, fullQuality: $('chkFull').checked } });
-      await watchJob('/batch/' + job.id, `/batch/${job.id}/cancel`, imgUi, 'image');
-    }
-    if (autoVideo) for (const g of groups) {
-      if (cancelRequested) break;
-      const job = await api('/videos/synthetic', { json: { ...synOptions(), scenes: g.scenes, artworks: g.arts, pairs: [] } });
-      await watchJob('/videos/jobs/' + job.id, `/videos/jobs/${job.id}/cancel`, vidUi, 'video');
+      const p = groupPayload(g);
+      if (videos) await runVideoJob({ scenes: g.scenes, ...p });
+      else await runImageJob(imgBody(g.scenes, p.artworks, p.pairs));
     }
   } finally { setBusy(false); updateSummary(); }
 }
 $('chkAuto').onchange = () => { autoScenes = $('chkAuto').checked; localStorage.setItem('autoScenes', autoScenes ? '1' : '0'); renderGenerate(); };
-$('chkAutoVideo').onchange = () => { autoVideo = $('chkAutoVideo').checked; localStorage.setItem('autoVideo', autoVideo ? '1' : '0'); updateSummary(); };
-$('btnGenerate').onclick = guard(async () => {
-  if (autoScenes) return runAuto();
-  const imgs = pickedScenes(), vids = pickedVideoScenes(), ticked = tickedArts(), kind = lockedKind();
-  if (!imgs.length && !vids.length) throw new Error('No scene ticked. Tick scenes under Images and/or Videos (scenes need their 4 corners set in the Scenes tab).');
+const generate = videos => guard(async () => {
+  if (autoScenes) return runAuto(videos);
+  const scenes = videos ? pickedVideoScenes() : pickedScenes(), ticked = tickedArts(), kind = lockedKind();
+  if (!scenes.length) throw new Error(`No scene ticked. Tick scenes under ${videos ? 'Videos' : 'Images'} (scenes need their 4 corners set in the Scenes tab).`);
   const duo = isDuoKind(kind);
   const arts = duo ? [] : ticked;
   // two-frame scenes: every ticked artwork split across both frames (no second file), then the custom pairs
@@ -732,20 +801,14 @@ $('btnGenerate').onclick = guard(async () => {
     $('splitBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
     throw new Error(`Confirm the split of ${splitNeeded(kind).length} artwork(s) first.`);
   }
-  cancelRequested = false; setBusy(true);
-  $('errBox').hidden = true; $('synErrBox').hidden = true;
-  $('bar').style.width = '0%'; $('synBar').style.width = '0%'; $('progText').textContent = ''; $('synProg').textContent = '';
+  resetProgress();
   try {
-    if (imgs.length) {
-      const job = await api('/batch', { json: { scenes: imgs, artworks: arts, pairs: chosen, overwrite: $('chkOverwrite').checked, format: $('selFormat').value, fullQuality: $('chkFull').checked } });
-      await watchJob('/batch/' + job.id, `/batch/${job.id}/cancel`, imgUi, 'image');
-    }
-    if (vids.length && !cancelRequested) {
-      const job = await api('/videos/synthetic', { json: { ...synOptions(), scenes: vids, artworks: arts, pairs: chosen } });
-      await watchJob('/videos/jobs/' + job.id, `/videos/jobs/${job.id}/cancel`, vidUi, 'video');
-    }
+    if (videos) await runVideoJob({ scenes, artworks: arts, pairs: chosen });
+    else await runImageJob(imgBody(scenes, arts, chosen));
   } finally { setBusy(false); updateSummary(); }
 });
+$('btnGenImages').onclick = generate(false);
+$('btnGenVideos').onclick = generate(true);
 $('btnCancel').onclick = guard(async () => { cancelRequested = true; if (activeCancel) await api(activeCancel, { method: 'POST' }); });
 
 /** After a page reload: re-attach to an image batch that is still running. */
@@ -835,5 +898,30 @@ $('btnSplit').onclick = guard(async () => {
   finally { button.disabled = false; }
 });
 $('btnOpenParts').onclick = guard(() => api('/split/open', { method: 'POST' }));
+
+// ---------- google drive ----------
+async function refreshDrive() {
+  const b = $('driveBtn');
+  try {
+    const d = await api('/drive/status');
+    state.drive = d;
+    b.className = 'drive' + (d.signedIn ? ' on' : d.expired ? ' warn' : '');
+    b.textContent = !d.clientFile ? 'Drive: not set up'
+      : d.signedIn ? `Drive: ${d.email}`
+      : d.expired ? 'Drive: sign-in expired, reconnect' : 'Drive: connect';
+  } catch { b.className = 'drive warn'; b.textContent = 'Drive: unavailable'; }
+}
+$('driveBtn').onclick = guard(async () => {
+  const d = state.drive || {};
+  if (!d.clientFile) throw new Error('Save the Google OAuth client file as data/google-client.json first.');
+  if (d.signedIn) {
+    if (confirm(`Disconnect Google Drive (${d.email})?`)) { await api('/drive/signout', { method: 'POST' }); await refreshDrive(); toast('Disconnected from Google Drive.'); }
+    return;
+  }
+  $('driveBtn').disabled = true; $('driveBtn').textContent = 'Drive: finish signing in in the browser…';
+  try { await api('/drive/signin', { method: 'POST' }); toast('Connected to Google Drive.'); }
+  finally { $('driveBtn').disabled = false; await refreshDrive(); }
+});
+refreshDrive();
 
 init().catch(e => toast(e.message, true));
